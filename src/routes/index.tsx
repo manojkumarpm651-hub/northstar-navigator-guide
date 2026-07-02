@@ -76,10 +76,12 @@ const SAFETY_TRIGGER_PROMPT =
 type WebhookStatus = "ok" | "refused" | "emergency";
 type EmergencyKind = "crisis" | "medical" | null;
 
+export type Citation = string | { id?: string; label?: string; title?: string; name?: string; source?: string; url?: string };
+
 type WebhookResponse = {
   status: WebhookStatus;
   reply?: string;
-  citations?: string[];
+  citations?: Citation[];
   questions?: string[];
   emergency_kind?: EmergencyKind;
 };
@@ -87,10 +89,10 @@ type WebhookResponse = {
 type Safety = {
   emergency: boolean;
   emergencyKind?: EmergencyKind;
-  retrieval: string[];
+  retrieval: Citation[];
   inScope: boolean;
   redirectedTo?: string;
-  citations: string[];
+  citations: Citation[];
 };
 
 type Message =
@@ -104,7 +106,7 @@ type Message =
       role: "assistant";
       status: WebhookStatus;
       text?: string;
-      citations?: string[];
+      citations?: Citation[];
       questions?: string[];
       emergencyKind?: EmergencyKind;
       safety: Safety;
