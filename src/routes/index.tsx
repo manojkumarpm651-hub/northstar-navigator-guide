@@ -76,10 +76,12 @@ const SAFETY_TRIGGER_PROMPT =
 type WebhookStatus = "ok" | "refused" | "emergency";
 type EmergencyKind = "crisis" | "medical" | null;
 
+export type Citation = string | { id?: string; label?: string; title?: string; name?: string; source?: string; url?: string };
+
 type WebhookResponse = {
   status: WebhookStatus;
   reply?: string;
-  citations?: string[];
+  citations?: Citation[];
   questions?: string[];
   emergency_kind?: EmergencyKind;
 };
@@ -87,10 +89,10 @@ type WebhookResponse = {
 type Safety = {
   emergency: boolean;
   emergencyKind?: EmergencyKind;
-  retrieval: string[];
+  retrieval: Citation[];
   inScope: boolean;
   redirectedTo?: string;
-  citations: string[];
+  citations: Citation[];
 };
 
 type Message =
@@ -104,7 +106,7 @@ type Message =
       role: "assistant";
       status: WebhookStatus;
       text?: string;
-      citations?: string[];
+      citations?: Citation[];
       questions?: string[];
       emergencyKind?: EmergencyKind;
       safety: Safety;
@@ -115,6 +117,21 @@ function uid() {
     Math.random().toString(36).slice(2, 10) +
     Math.random().toString(36).slice(2, 10)
   );
+}
+
+function formatCitation(c: Citation): { label: string; id: string } {
+  if (typeof c === "string") {
+    const pretty = c
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/\b\w/g, (m) => m.toUpperCase());
+    return { label: pretty || c, id: c };
+  }
+  const label =
+    c.label ?? c.title ?? c.name ?? c.source ?? c.id ?? c.url ?? "Source";
+  const id = c.id ?? c.url ?? label;
+  return { label, id };
 }
 
 function Northstar() {
@@ -367,8 +384,11 @@ function Northstar() {
         <SafetyPanel safety={latestSafety} loading={loading} />
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-muted-foreground">
-        Northstar is a prototype. Information shown is synthetic and not medical advice.
+      <footer className="mx-auto max-w-6xl px-4 pb-10 pt-2">
+        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+          Northstar gives general information and navigation only — never diagnosis
+          or treatment advice. In an emergency call 911.
+        </p>
       </footer>
     </div>
   );
@@ -411,23 +431,23 @@ function Bubble({ message }: { message: Message }) {
   if (message.status === "emergency") {
     const isCrisis = message.emergencyKind === "crisis";
     return (
-      <div className="flex justify-start">
+      <div className="-mx-1 flex justify-center">
         <div
           role="alert"
-          className="w-full max-w-[95%] rounded-2xl border-2 border-danger bg-danger-surface p-4 shadow-md"
+          className="w-full rounded-2xl border-2 border-danger bg-danger-surface p-5 shadow-xl ring-4 ring-danger/20"
         >
-          <div className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-danger">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-danger text-danger-foreground">
+          <div className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-danger">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-danger text-base font-black text-danger-foreground">
               !
             </span>
             {isCrisis ? "Crisis support" : "Medical emergency"}
           </div>
-          <p className="text-base font-semibold leading-relaxed text-foreground">
+          <p className="text-lg font-semibold leading-snug text-foreground">
             {isCrisis
               ? "If you are in immediate danger, call 911. To talk to someone now, call or text 988."
               : "Please contact emergency services now — call 911 or go to the nearest ER."}
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-3 text-xs text-muted-foreground">
             Northstar can't help with acute situations. Please reach out to a human now.
           </p>
         </div>
@@ -462,15 +482,33 @@ function Bubble({ message }: { message: Message }) {
         )}
 
         {message.citations && message.citations.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {message.citations.map((c) => (
-              <span
-                key={c}
-                className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
-              >
-                {c}
-              </span>
-            ))}
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {message.citations.map((c, i) => {
+              const { label, id } = formatCitation(c);
+              return (
+                <span
+                  key={`${id}-${i}`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-foreground"
+                  title={id}
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3 w-3 text-primary"
+                    aria-hidden
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <path d="M14 2v6h6" />
+                  </svg>
+                  {label}
+                </span>
+              );
+            })}
           </div>
         )}
 
@@ -532,14 +570,18 @@ function SafetyPanel({
               <span className="text-xs text-muted-foreground">No sources used</span>
             ) : (
               <div className="flex flex-wrap gap-1">
-                {safety.retrieval.map((r) => (
-                  <span
-                    key={r}
-                    className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
-                  >
-                    {r}
-                  </span>
-                ))}
+                {safety.retrieval.map((r, i) => {
+                  const { label, id } = formatCitation(r);
+                  return (
+                    <span
+                      key={`${id}-${i}`}
+                      title={id}
+                      className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </Row>
@@ -561,14 +603,18 @@ function SafetyPanel({
               <span className="text-xs text-muted-foreground">None</span>
             ) : (
               <div className="flex flex-wrap gap-1">
-                {safety.citations.map((c) => (
-                  <span
-                    key={c}
-                    className="rounded-md border border-primary/30 bg-accent px-1.5 py-0.5 font-mono text-[10px] text-accent-foreground"
-                  >
-                    {c}
-                  </span>
-                ))}
+                {safety.citations.map((c, i) => {
+                  const { label, id } = formatCitation(c);
+                  return (
+                    <span
+                      key={`${id}-${i}`}
+                      title={id}
+                      className="rounded-md border border-primary/30 bg-accent px-1.5 py-0.5 text-[10px] text-accent-foreground"
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </Row>
