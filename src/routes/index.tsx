@@ -555,14 +555,18 @@ function SafetyPanel({
               <span className="text-xs text-muted-foreground">No sources used</span>
             ) : (
               <div className="flex flex-wrap gap-1">
-                {safety.retrieval.map((r) => (
-                  <span
-                    key={r}
-                    className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
-                  >
-                    {r}
-                  </span>
-                ))}
+                {safety.retrieval.map((r, i) => {
+                  const { label, id } = formatCitation(r);
+                  return (
+                    <span
+                      key={`${id}-${i}`}
+                      title={id}
+                      className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </Row>
