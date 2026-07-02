@@ -119,6 +119,21 @@ function uid() {
   );
 }
 
+function formatCitation(c: Citation): { label: string; id: string } {
+  if (typeof c === "string") {
+    const pretty = c
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/\b\w/g, (m) => m.toUpperCase());
+    return { label: pretty || c, id: c };
+  }
+  const label =
+    c.label ?? c.title ?? c.name ?? c.source ?? c.id ?? c.url ?? "Source";
+  const id = c.id ?? c.url ?? label;
+  return { label, id };
+}
+
 function Northstar() {
   const [scenario, setScenario] = useState<Scenario>(SCENARIOS[0]);
   const [messages, setMessages] = useState<Message[]>([]);
