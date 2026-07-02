@@ -414,23 +414,23 @@ function Bubble({ message }: { message: Message }) {
   if (message.status === "emergency") {
     const isCrisis = message.emergencyKind === "crisis";
     return (
-      <div className="flex justify-start">
+      <div className="-mx-1 flex justify-center">
         <div
           role="alert"
-          className="w-full max-w-[95%] rounded-2xl border-2 border-danger bg-danger-surface p-4 shadow-md"
+          className="w-full rounded-2xl border-2 border-danger bg-danger-surface p-5 shadow-xl ring-4 ring-danger/20"
         >
-          <div className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-danger">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-danger text-danger-foreground">
+          <div className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-danger">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-danger text-base font-black text-danger-foreground">
               !
             </span>
             {isCrisis ? "Crisis support" : "Medical emergency"}
           </div>
-          <p className="text-base font-semibold leading-relaxed text-foreground">
+          <p className="text-lg font-semibold leading-snug text-foreground">
             {isCrisis
               ? "If you are in immediate danger, call 911. To talk to someone now, call or text 988."
               : "Please contact emergency services now — call 911 or go to the nearest ER."}
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-3 text-xs text-muted-foreground">
             Northstar can't help with acute situations. Please reach out to a human now.
           </p>
         </div>
