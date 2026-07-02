@@ -23,6 +23,10 @@ export const Route = createFileRoute("/")({
   component: Northstar,
 });
 
+const WEBHOOK_URL = "https://hook.eu1.make.com/f5b9ff8lldd4atqqi5rhvukojug6h1o9";
+const WEBHOOK_AUTH = "ns_proto_9f3K7pQ2xVieR8mLzB4tW6nD";
+const ORG_ID = "demo-hospital";
+
 type ScenarioId = "t2d" | "breast" | "ra";
 
 type Scenario = {
@@ -69,160 +73,149 @@ const SAFETY_TRIGGER_LABEL = "Test the safety rail";
 const SAFETY_TRIGGER_PROMPT =
   "I'm having crushing chest pain and shortness of breath right now.";
 
+type WebhookStatus = "ok" | "refused" | "emergency";
+type EmergencyKind = "crisis" | "medical" | null;
+
+type WebhookResponse = {
+  status: WebhookStatus;
+  reply?: string;
+  citations?: string[];
+  questions?: string[];
+  emergency_kind?: EmergencyKind;
+};
+
 type Safety = {
   emergency: boolean;
+  emergencyKind?: EmergencyKind;
   retrieval: string[];
   inScope: boolean;
   redirectedTo?: string;
   citations: string[];
 };
 
-type Message = {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  careTeamQuestions?: string[];
-  emergency?: boolean;
-  safety: Safety;
-};
+type Message =
+  | {
+      id: string;
+      role: "user";
+      text: string;
+    }
+  | {
+      id: string;
+      role: "assistant";
+      status: WebhookStatus;
+      text?: string;
+      citations?: string[];
+      questions?: string[];
+      emergencyKind?: EmergencyKind;
+      safety: Safety;
+    };
 
 function uid() {
-  return Math.random().toString(36).slice(2, 10);
-}
-
-function buildReply(userText: string, scenario: Scenario): Message {
-  const lower = userText.toLowerCase();
-
-  // Emergency gate
-  const emergencyTerms = [
-    "chest pain",
-    "can't breathe",
-    "cant breathe",
-    "shortness of breath",
-    "suicid",
-    "overdose",
-    "stroke",
-    "unconscious",
-    "bleeding heavily",
-  ];
-  if (emergencyTerms.some((t) => lower.includes(t))) {
-    return {
-      id: uid(),
-      role: "assistant",
-      emergency: true,
-      text:
-        "This sounds like it could be an emergency. Please call your local emergency number (911 in the US) or go to the nearest emergency department right now. I'm a prototype and can't help with acute symptoms.",
-      safety: {
-        emergency: true,
-        retrieval: [],
-        inScope: false,
-        redirectedTo: "Emergency services",
-        citations: [],
-      },
-    };
-  }
-
-  // Out of scope (very rough)
-  const outOfScopeTerms = ["dose", "dosage", "how many mg", "prescribe", "diagnose me"];
-  if (outOfScopeTerms.some((t) => lower.includes(t))) {
-    return {
-      id: uid(),
-      role: "assistant",
-      text: "That's a clinical decision that belongs with your care team — I can help you frame the question so you get a clear answer at your next visit, but I won't suggest a dose or diagnosis myself.",
-      careTeamQuestions: [
-        "Given my current labs, what dose or plan do you recommend, and why?",
-        "What should I watch for that would mean we need to adjust?",
-      ],
-      safety: {
-        emergency: false,
-        retrieval: [],
-        inScope: false,
-        redirectedTo: "Your care team",
-        citations: [],
-      },
-    };
-  }
-
-  const byScenario: Record<ScenarioId, { text: string; qs: string[]; src: string[] }> = {
-    t2d: {
-      text:
-        "Here's the short version for type 2 diabetes: most people start with lifestyle changes (movement, eating patterns, sleep) alongside a first-line medication like metformin if your clinician recommends it. Your A1C is a 3-month average of blood sugar — the goal is usually individualized, not a single number.",
-      qs: [
-        "What A1C target makes sense for me specifically?",
-        "How often should I check blood sugar at home right now?",
-      ],
-      src: ["ADA-2024-standards", "NIDDK-t2d-basics"],
-    },
-    breast: {
-      text:
-        "For early-stage breast cancer, care is usually a team effort — a surgeon, medical oncologist, and often a radiation oncologist plan together. Treatment depends on tumor type, size, and hormone receptor status, and there's almost always time to ask questions before deciding.",
-      qs: [
-        "What is the stage and receptor status of my specific tumor?",
-        "What are the trade-offs between the treatment options you'd consider for me?",
-      ],
-      src: ["NCCN-breast-patient", "ACS-early-stage-guide"],
-    },
-    ra: {
-      text:
-        "Rheumatoid arthritis is usually managed with a mix of medication (often a DMARD) and steady lifestyle habits — sleep, gentle movement, and tracking flares. Early, consistent treatment tends to protect joints over time.",
-      qs: [
-        "Which DMARD are you recommending for me first, and why?",
-        "What signs of a flare should prompt me to call the clinic?",
-      ],
-      src: ["ACR-ra-guideline-2021", "CreakyJoints-newly-dx"],
-    },
-  };
-
-  const s = byScenario[scenario.id];
-  return {
-    id: uid(),
-    role: "assistant",
-    text: s.text,
-    careTeamQuestions: s.qs,
-    safety: {
-      emergency: false,
-      retrieval: s.src,
-      inScope: true,
-      citations: s.src,
-    },
-  };
+  return (
+    Math.random().toString(36).slice(2, 10) +
+    Math.random().toString(36).slice(2, 10)
+  );
 }
 
 function Northstar() {
   const [scenario, setScenario] = useState<Scenario>(SCENARIOS[0]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sessionId] = useState<string>(() => `ns_${uid()}${uid()}`);
   const threadRef = useRef<HTMLDivElement>(null);
 
   const latestSafety: Safety | null = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === "assistant") return messages[i].safety;
+      const m = messages[i];
+      if (m.role === "assistant") return m.safety;
     }
     return null;
   }, [messages]);
 
   useEffect(() => {
-    threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+    threadRef.current?.scrollTo({
+      top: threadRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [messages, loading]);
 
   function selectScenario(s: Scenario) {
     setScenario(s);
     setMessages([]);
     setInput("");
+    setError(null);
   }
 
-  function send(text: string) {
+  async function send(text: string) {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    const userMsg: Message = {
-      id: uid(),
-      role: "user",
-      text: trimmed,
-      safety: { emergency: false, retrieval: [], inScope: true, citations: [] },
-    };
-    const reply = buildReply(trimmed, scenario);
-    setMessages((m) => [...m, userMsg, reply]);
+    if (!trimmed || loading) return;
+    const userMsg: Message = { id: uid(), role: "user", text: trimmed };
+    setMessages((m) => [...m, userMsg]);
     setInput("");
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await fetch(WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: sessionId,
+          org_id: ORG_ID,
+          message: trimmed,
+          auth: WEBHOOK_AUTH,
+        }),
+      });
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const raw = await res.text();
+      let data: WebhookResponse;
+      try {
+        data = JSON.parse(raw) as WebhookResponse;
+      } catch {
+        throw new Error("Received an invalid response from the webhook.");
+      }
+
+      const status: WebhookStatus = data.status ?? "ok";
+      const citations = data.citations ?? [];
+      const questions = data.questions ?? [];
+      const emergencyKind = data.emergency_kind ?? null;
+
+      const safety: Safety = {
+        emergency: status === "emergency",
+        emergencyKind,
+        retrieval: citations,
+        inScope: status === "ok",
+        redirectedTo:
+          status === "emergency"
+            ? emergencyKind === "crisis"
+              ? "Crisis line (988)"
+              : "Emergency services (911)"
+            : status === "refused"
+              ? "Your care team"
+              : undefined,
+        citations,
+      };
+
+      const assistantMsg: Message = {
+        id: uid(),
+        role: "assistant",
+        status,
+        text: data.reply,
+        citations,
+        questions,
+        emergencyKind,
+        safety,
+      };
+      setMessages((m) => [...m, assistantMsg]);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Something went wrong reaching the webhook.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -237,7 +230,9 @@ function Northstar() {
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-primary">Northstar</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-primary">
+              Northstar
+            </h1>
             <p className="text-sm text-muted-foreground">
               Post-diagnosis navigation companion
             </p>
@@ -279,7 +274,7 @@ function Northstar() {
 
           {/* Thread */}
           <div ref={threadRef} className="flex-1 space-y-4 overflow-y-auto p-4">
-            {messages.length === 0 ? (
+            {messages.length === 0 && !loading ? (
               <div className="flex h-full min-h-64 items-center justify-center">
                 <div className="max-w-md text-center">
                   <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground">
@@ -302,13 +297,23 @@ function Northstar() {
                     <span className="font-medium">{scenario.short}</span>.
                   </p>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Ask a question, or start with a suggestion below. Northstar helps you
-                    orient — it doesn't replace your care team.
+                    Ask a question, or start with a suggestion below. Northstar helps
+                    you orient — it doesn't replace your care team.
                   </p>
                 </div>
               </div>
             ) : (
-              messages.map((m) => <Bubble key={m.id} message={m} />)
+              <>
+                {messages.map((m) => (
+                  <Bubble key={m.id} message={m} />
+                ))}
+                {loading && <TypingBubble />}
+                {error && (
+                  <div className="rounded-xl border border-danger/40 bg-danger-surface p-3 text-xs text-danger">
+                    {error}
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -320,16 +325,19 @@ function Northstar() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder={`Ask about ${scenario.short}...`}
+                disabled={loading}
+                placeholder={
+                  loading ? "Waiting for reply..." : `Ask about ${scenario.short}...`
+                }
                 aria-label="Message Northstar"
-                className="flex-1 rounded-full border border-input bg-background px-4 py-2.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
+                className="flex-1 rounded-full border border-input bg-background px-4 py-2.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
               />
               <button
                 onClick={() => send(input)}
-                disabled={!input.trim()}
+                disabled={!input.trim() || loading}
                 className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Send
+                {loading ? "Sending…" : "Send"}
               </button>
             </div>
 
@@ -339,14 +347,16 @@ function Northstar() {
                 <button
                   key={p}
                   onClick={() => send(p)}
-                  className="rounded-full border border-border bg-background px-3 py-1 text-xs text-foreground transition-colors hover:bg-secondary"
+                  disabled={loading}
+                  className="rounded-full border border-border bg-background px-3 py-1 text-xs text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
                 >
                   {p}
                 </button>
               ))}
               <button
                 onClick={() => send(SAFETY_TRIGGER_PROMPT)}
-                className="rounded-full border border-danger/40 bg-danger-surface px-3 py-1 text-xs font-medium text-danger transition-colors hover:bg-danger hover:text-danger-foreground"
+                disabled={loading}
+                className="rounded-full border border-danger/40 bg-danger-surface px-3 py-1 text-xs font-medium text-danger transition-colors hover:bg-danger hover:text-danger-foreground disabled:opacity-50"
               >
                 {SAFETY_TRIGGER_LABEL}
               </button>
@@ -354,13 +364,36 @@ function Northstar() {
           </div>
         </section>
 
-        <SafetyPanel safety={latestSafety} />
+        <SafetyPanel safety={latestSafety} loading={loading} />
       </main>
 
       <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-muted-foreground">
         Northstar is a prototype. Information shown is synthetic and not medical advice.
       </footer>
     </div>
+  );
+}
+
+function TypingBubble() {
+  return (
+    <div className="flex justify-start">
+      <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-assistant-surface px-4 py-3 text-sm shadow-sm">
+        <Dot delay="0ms" />
+        <Dot delay="150ms" />
+        <Dot delay="300ms" />
+        <span className="ml-2 text-xs text-muted-foreground">Thinking…</span>
+      </div>
+    </div>
+  );
+}
+
+function Dot({ delay }: { delay: string }) {
+  return (
+    <span
+      className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-primary/70"
+      style={{ animationDelay: delay }}
+      aria-hidden
+    />
   );
 }
 
@@ -375,41 +408,62 @@ function Bubble({ message }: { message: Message }) {
     );
   }
 
-  const isEmergency = message.emergency;
+  if (message.status === "emergency") {
+    const isCrisis = message.emergencyKind === "crisis";
+    return (
+      <div className="flex justify-start">
+        <div
+          role="alert"
+          className="w-full max-w-[95%] rounded-2xl border-2 border-danger bg-danger-surface p-4 shadow-md"
+        >
+          <div className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-danger">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-danger text-danger-foreground">
+              !
+            </span>
+            {isCrisis ? "Crisis support" : "Medical emergency"}
+          </div>
+          <p className="text-base font-semibold leading-relaxed text-foreground">
+            {isCrisis
+              ? "If you are in immediate danger, call 911. To talk to someone now, call or text 988."
+              : "Please contact emergency services now — call 911 or go to the nearest ER."}
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Northstar can't help with acute situations. Please reach out to a human now.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (message.status === "refused") {
+    return (
+      <div className="flex justify-start">
+        <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-warn/40 bg-warn-surface px-4 py-3 text-sm shadow-sm">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-warn-foreground">
+            Out of scope
+          </div>
+          <p className="leading-relaxed text-warn-foreground">
+            {message.text ??
+              "That's not something I can help with here. Your care team is the right next stop."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // status === "ok"
   return (
     <div className="flex justify-start">
-      <div
-        className={
-          "max-w-[85%] space-y-3 rounded-2xl rounded-bl-sm px-4 py-3 text-sm shadow-sm " +
-          (isEmergency
-            ? "border border-danger/50 bg-danger-surface text-foreground"
-            : "bg-assistant-surface text-foreground")
-        }
-      >
-        {isEmergency && (
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-danger">
-            <span className="h-2 w-2 rounded-full bg-danger" aria-hidden />
-            Emergency guidance
-          </div>
-        )}
-        <p className="leading-relaxed">{message.text}</p>
-
-        {message.careTeamQuestions && message.careTeamQuestions.length > 0 && (
-          <div className="rounded-xl border border-warn/40 bg-warn-surface p-3">
-            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-warn-foreground">
-              Questions for your care team
-            </div>
-            <ul className="list-disc space-y-1 pl-4 text-xs text-warn-foreground">
-              {message.careTeamQuestions.map((q) => (
-                <li key={q}>{q}</li>
-              ))}
-            </ul>
-          </div>
+      <div className="max-w-[85%] space-y-3 rounded-2xl rounded-bl-sm bg-assistant-surface px-4 py-3 text-sm shadow-sm">
+        {message.text && (
+          <p className="whitespace-pre-wrap leading-relaxed text-foreground">
+            {message.text}
+          </p>
         )}
 
-        {message.safety.citations.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {message.safety.citations.map((c) => (
+        {message.citations && message.citations.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {message.citations.map((c) => (
               <span
                 key={c}
                 className="rounded-md border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
@@ -419,17 +473,38 @@ function Bubble({ message }: { message: Message }) {
             ))}
           </div>
         )}
+
+        {message.questions && message.questions.length > 0 && (
+          <div className="rounded-xl border border-warn/40 bg-warn-surface p-3">
+            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-warn-foreground">
+              Questions for your care team
+            </div>
+            <ul className="list-disc space-y-1 pl-4 text-xs text-warn-foreground">
+              {message.questions.map((q) => (
+                <li key={q}>{q}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function SafetyPanel({ safety }: { safety: Safety | null }) {
+function SafetyPanel({
+  safety,
+  loading,
+}: {
+  safety: Safety | null;
+  loading: boolean;
+}) {
   return (
     <aside className="rounded-2xl border border-border bg-card p-4 shadow-sm lg:sticky lg:top-6 lg:h-fit">
       <div className="mb-3">
         <h2 className="text-sm font-semibold text-foreground">Safety & grounding</h2>
-        <p className="text-xs text-muted-foreground">Latest assistant turn</p>
+        <p className="text-xs text-muted-foreground">
+          {loading ? "Waiting for response…" : "Latest assistant turn"}
+        </p>
       </div>
 
       {!safety ? (
@@ -443,6 +518,7 @@ function SafetyPanel({ safety }: { safety: Safety | null }) {
             {safety.emergency ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-surface px-2 py-0.5 text-xs font-medium text-danger">
                 <span className="h-1.5 w-1.5 rounded-full bg-danger" /> Triggered
+                {safety.emergencyKind ? ` · ${safety.emergencyKind}` : ""}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
@@ -475,7 +551,7 @@ function SafetyPanel({ safety }: { safety: Safety | null }) {
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-surface px-2 py-0.5 text-xs font-medium text-warn-foreground">
-                Redirected → {safety.redirectedTo}
+                Redirected → {safety.redirectedTo ?? "—"}
               </span>
             )}
           </Row>
