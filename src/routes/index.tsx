@@ -588,14 +588,18 @@ function SafetyPanel({
               <span className="text-xs text-muted-foreground">None</span>
             ) : (
               <div className="flex flex-wrap gap-1">
-                {safety.citations.map((c) => (
-                  <span
-                    key={c}
-                    className="rounded-md border border-primary/30 bg-accent px-1.5 py-0.5 font-mono text-[10px] text-accent-foreground"
-                  >
-                    {c}
-                  </span>
-                ))}
+                {safety.citations.map((c, i) => {
+                  const { label, id } = formatCitation(c);
+                  return (
+                    <span
+                      key={`${id}-${i}`}
+                      title={id}
+                      className="rounded-md border border-primary/30 bg-accent px-1.5 py-0.5 text-[10px] text-accent-foreground"
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </Row>
