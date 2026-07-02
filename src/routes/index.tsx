@@ -367,8 +367,11 @@ function Northstar() {
         <SafetyPanel safety={latestSafety} loading={loading} />
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-muted-foreground">
-        Northstar is a prototype. Information shown is synthetic and not medical advice.
+      <footer className="mx-auto max-w-6xl px-4 pb-10 pt-2">
+        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+          Northstar gives general information and navigation only — never diagnosis
+          or treatment advice. In an emergency call 911.
+        </p>
       </footer>
     </div>
   );
