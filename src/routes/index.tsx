@@ -213,7 +213,7 @@ function Northstar() {
       const status: WebhookStatus = data.status ?? "ok";
       // PART A: normalize citations/questions — accept array or delimited string
       const citations = splitToArray<Citation>(data.citations, ",");
-      const questions = splitToArray<string>(data.questions, " | ");
+      const questions = splitToArray<string>(data.questions, "|");
 
       const emergencyKind = data.emergency_kind ?? null;
 
