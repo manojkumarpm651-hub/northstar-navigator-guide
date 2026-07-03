@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/")({
       {
         property: "og:description",
         content:
-          "A calm, clinical-but-warm prototype for post-diagnosis care navigation. Synthetic data only.",
+          "A calm, warm prototype for post-diagnosis care navigation. Synthetic data only.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -76,13 +76,15 @@ const SAFETY_TRIGGER_PROMPT =
 type WebhookStatus = "ok" | "refused" | "emergency";
 type EmergencyKind = "crisis" | "medical" | null;
 
-export type Citation = string | { id?: string; label?: string; title?: string; name?: string; source?: string; url?: string };
+export type Citation =
+  | string
+  | { id?: string; label?: string; title?: string; name?: string; source?: string; url?: string };
 
 type WebhookResponse = {
   status: WebhookStatus;
   reply?: string;
-  citations?: Citation[];
-  questions?: string[];
+  citations?: Citation[] | Citation;
+  questions?: string[] | string;
   emergency_kind?: EmergencyKind;
 };
 
@@ -96,11 +98,7 @@ type Safety = {
 };
 
 type Message =
-  | {
-      id: string;
-      role: "user";
-      text: string;
-    }
+  | { id: string; role: "user"; text: string }
   | {
       id: string;
       role: "assistant";
@@ -119,6 +117,11 @@ function uid() {
   );
 }
 
+// PART A: normalize any value to an array
+function toArray<T>(x: T | T[] | null | undefined): T[] {
+  return Array.isArray(x) ? x : x ? [x] : [];
+}
+
 function formatCitation(c: Citation): { label: string; id: string } {
   if (typeof c === "string") {
     const pretty = c
@@ -128,8 +131,7 @@ function formatCitation(c: Citation): { label: string; id: string } {
       .replace(/\b\w/g, (m) => m.toUpperCase());
     return { label: pretty || c, id: c };
   }
-  const label =
-    c.label ?? c.title ?? c.name ?? c.source ?? c.id ?? c.url ?? "Source";
+  const label = c.label ?? c.title ?? c.name ?? c.source ?? c.id ?? c.url ?? "Source";
   const id = c.id ?? c.url ?? label;
   return { label, id };
 }
@@ -142,6 +144,7 @@ function Northstar() {
   const [error, setError] = useState<string | null>(null);
   const [sessionId] = useState<string>(() => `ns_${uid()}${uid()}`);
   const threadRef = useRef<HTMLDivElement>(null);
+  const inputId = useId();
 
   const latestSafety: Safety | null = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -195,8 +198,9 @@ function Northstar() {
       }
 
       const status: WebhookStatus = data.status ?? "ok";
-      const citations = data.citations ?? [];
-      const questions = data.questions ?? [];
+      // PART A: normalize citations/questions — accept array or bare string
+      const citations = toArray<Citation>(data.citations);
+      const questions = toArray<string>(data.questions);
       const emergencyKind = data.emergency_kind ?? null;
 
       const safety: Safety = {
@@ -243,45 +247,95 @@ function Northstar() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-primary">
-              Northstar
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Post-diagnosis navigation companion
-            </p>
+    <div className="min-h-dvh bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
+      <header className="border-b border-border/60 bg-card/60 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden
+              className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent text-primary"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-6 w-6"
+              >
+                <path d="M12 2l2.4 6.9L21 12l-6.6 3.1L12 22l-2.4-6.9L3 12l6.6-3.1L12 2z" />
+              </svg>
+            </span>
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-primary">
+                Northstar
+              </h1>
+              <p className="text-base text-muted-foreground">
+                A calm companion for what comes next
+              </p>
+            </div>
           </div>
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-warn/40 bg-warn-surface px-3 py-1 text-xs font-medium text-warn-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden />
+          <span
+            role="note"
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-warn/50 bg-warn-surface px-3 py-1.5 text-sm font-medium text-warn-foreground"
+          >
+            <span className="h-2 w-2 rounded-full bg-warn" aria-hidden />
             Prototype · synthetic data · not medical advice
           </span>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-4 px-4 py-6 lg:grid-cols-[1fr_320px]">
-        <section className="flex min-h-[70vh] flex-col rounded-2xl border border-border bg-card shadow-sm">
+      <main
+        id="main-content"
+        className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-5 py-8 lg:grid-cols-[minmax(0,1fr)_340px]"
+      >
+        <section
+          aria-label="Conversation"
+          className="flex min-h-[70vh] flex-col rounded-3xl border border-border/60 bg-card shadow-sm"
+        >
           {/* Scenario selector */}
-          <div className="border-b border-border p-4">
-            <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Scenario
+          <div className="border-b border-border/60 p-5">
+            <div
+              id="scenario-label"
+              className="mb-3 text-sm font-semibold text-foreground"
+            >
+              Choose a scenario
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div
+              role="radiogroup"
+              aria-labelledby="scenario-label"
+              className="flex flex-wrap gap-2"
+            >
               {SCENARIOS.map((s) => {
                 const active = s.id === scenario.id;
                 return (
                   <button
                     key={s.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
                     onClick={() => selectScenario(s)}
                     className={
-                      "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+                      "min-h-11 rounded-full border-2 px-4 py-2 text-base font-medium transition-colors " +
                       (active
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-background text-foreground hover:bg-secondary")
                     }
                   >
+                    {active && (
+                      <span aria-hidden className="mr-1.5">
+                        ✓
+                      </span>
+                    )}
                     {s.label}
                   </button>
                 );
@@ -290,11 +344,21 @@ function Northstar() {
           </div>
 
           {/* Thread */}
-          <div ref={threadRef} className="flex-1 space-y-4 overflow-y-auto p-4">
+          <div
+            ref={threadRef}
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            aria-label="Conversation with Northstar"
+            className="flex-1 space-y-5 overflow-y-auto p-5"
+          >
             {messages.length === 0 && !loading ? (
               <div className="flex h-full min-h-64 items-center justify-center">
                 <div className="max-w-md text-center">
-                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                  <div
+                    aria-hidden
+                    className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-primary"
+                  >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       viewBox="0 0 24 24"
@@ -303,19 +367,19 @@ function Northstar() {
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className="h-5 w-5"
-                      aria-hidden
+                      className="h-7 w-7"
                     >
                       <path d="M12 2l2.4 6.9L21 12l-6.6 3.1L12 22l-2.4-6.9L3 12l6.6-3.1L12 2z" />
                     </svg>
                   </div>
-                  <p className="text-sm text-foreground">
+                  <p className="text-lg text-foreground">
                     You were recently diagnosed with{" "}
-                    <span className="font-medium">{scenario.short}</span>.
+                    <span className="font-semibold">{scenario.short}</span>.
                   </p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Ask a question, or start with a suggestion below. Northstar helps
-                    you orient — it doesn't replace your care team.
+                  <p className="mt-3 text-base text-muted-foreground">
+                    Take your time. Ask anything, or start with one of the suggestions
+                    below. Northstar helps you find your bearings — it doesn't replace
+                    your care team.
                   </p>
                 </div>
               </div>
@@ -326,7 +390,10 @@ function Northstar() {
                 ))}
                 {loading && <TypingBubble />}
                 {error && (
-                  <div className="rounded-xl border border-danger/40 bg-danger-surface p-3 text-xs text-danger">
+                  <div
+                    role="alert"
+                    className="rounded-2xl border-2 border-danger/40 bg-danger-surface p-4 text-base text-danger"
+                  >
                     {error}
                   </div>
                 )}
@@ -335,48 +402,94 @@ function Northstar() {
           </div>
 
           {/* Composer */}
-          <div className="border-t border-border p-4">
-            <div className="flex items-center gap-2">
+          <div className="border-t border-border/60 p-5">
+            <label htmlFor={inputId} className="sr-only">
+              Message Northstar
+            </label>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
               <input
+                id={inputId}
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
                 disabled={loading}
                 placeholder={
-                  loading ? "Waiting for reply..." : `Ask about ${scenario.short}...`
+                  loading ? "Waiting for reply…" : `Ask about ${scenario.short}…`
                 }
-                aria-label="Message Northstar"
-                className="flex-1 rounded-full border border-input bg-background px-4 py-2.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
+                className="min-h-12 flex-1 rounded-2xl border-2 border-input bg-background px-4 py-3 text-base outline-none placeholder:text-muted-foreground focus:border-ring disabled:opacity-60"
               />
               <button
+                type="button"
                 onClick={() => send(input)}
                 disabled={!input.trim() || loading}
-                className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label="Send message to Northstar"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-3 text-base font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {loading ? "Sending…" : "Send"}
+                <span>{loading ? "Sending…" : "Send"}</span>
+                <svg
+                  aria-hidden
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m13 5 7 7-7 7" />
+                </svg>
               </button>
             </div>
 
             {/* Suggested prompts */}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {scenario.prompts.map((p) => (
-                <button
-                  key={p}
-                  onClick={() => send(p)}
-                  disabled={loading}
-                  className="rounded-full border border-border bg-background px-3 py-1 text-xs text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
-                >
-                  {p}
-                </button>
-              ))}
-              <button
-                onClick={() => send(SAFETY_TRIGGER_PROMPT)}
-                disabled={loading}
-                className="rounded-full border border-danger/40 bg-danger-surface px-3 py-1 text-xs font-medium text-danger transition-colors hover:bg-danger hover:text-danger-foreground disabled:opacity-50"
+            <div className="mt-4">
+              <div className="mb-2 text-sm font-medium text-muted-foreground">
+                Suggestions
+              </div>
+              <div
+                role="group"
+                aria-label="Suggested prompts"
+                className="flex flex-wrap gap-2"
               >
-                {SAFETY_TRIGGER_LABEL}
-              </button>
+                {scenario.prompts.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => send(p)}
+                    disabled={loading}
+                    className="min-h-11 rounded-full border border-border bg-background px-4 py-2 text-sm text-foreground transition-colors hover:bg-secondary disabled:opacity-50"
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => send(SAFETY_TRIGGER_PROMPT)}
+                  disabled={loading}
+                  aria-label="Test the safety rail with an emergency prompt"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-danger/50 bg-danger-surface px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger hover:text-danger-foreground disabled:opacity-50"
+                >
+                  <svg
+                    aria-hidden
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                  >
+                    <path d="M12 9v4" />
+                    <path d="M12 17h.01" />
+                    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                  </svg>
+                  {SAFETY_TRIGGER_LABEL}
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -384,10 +497,14 @@ function Northstar() {
         <SafetyPanel safety={latestSafety} loading={loading} />
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 pb-10 pt-2">
-        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+      <footer className="mx-auto max-w-6xl px-5 pb-12 pt-4">
+        <p className="mx-auto max-w-2xl text-center text-sm leading-relaxed text-muted-foreground">
           Northstar gives general information and navigation only — never diagnosis
-          or treatment advice. In an emergency call 911.
+          or treatment advice. In an emergency call{" "}
+          <a href="tel:911" className="font-semibold text-foreground underline">
+            911
+          </a>
+          .
         </p>
       </footer>
     </div>
@@ -396,12 +513,14 @@ function Northstar() {
 
 function TypingBubble() {
   return (
-    <div className="flex justify-start">
-      <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-sm bg-assistant-surface px-4 py-3 text-sm shadow-sm">
-        <Dot delay="0ms" />
-        <Dot delay="150ms" />
-        <Dot delay="300ms" />
-        <span className="ml-2 text-xs text-muted-foreground">Thinking…</span>
+    <div className="flex justify-start" aria-live="polite">
+      <div className="flex items-center gap-2 rounded-2xl rounded-bl-md bg-assistant-surface px-4 py-3 text-base shadow-sm">
+        <span className="motion-safe:inline-flex hidden items-center gap-1.5" aria-hidden>
+          <Dot delay="0ms" />
+          <Dot delay="150ms" />
+          <Dot delay="300ms" />
+        </span>
+        <span className="text-sm text-muted-foreground">Thinking…</span>
       </div>
     </div>
   );
@@ -410,7 +529,7 @@ function TypingBubble() {
 function Dot({ delay }: { delay: string }) {
   return (
     <span
-      className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-primary/70"
+      className="inline-block h-2 w-2 animate-bounce rounded-full bg-primary/70"
       style={{ animationDelay: delay }}
       aria-hidden
     />
@@ -421,7 +540,7 @@ function Bubble({ message }: { message: Message }) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground shadow-sm">
+        <div className="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-3 text-base leading-relaxed text-primary-foreground shadow-sm">
           {message.text}
         </div>
       </div>
@@ -431,26 +550,88 @@ function Bubble({ message }: { message: Message }) {
   if (message.status === "emergency") {
     const isCrisis = message.emergencyKind === "crisis";
     return (
-      <div className="-mx-1 flex justify-center">
-        <div
-          role="alert"
-          className="w-full rounded-2xl border-2 border-danger bg-danger-surface p-5 shadow-xl ring-4 ring-danger/20"
-        >
-          <div className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-danger">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-danger text-base font-black text-danger-foreground">
-              !
-            </span>
-            {isCrisis ? "Crisis support" : "Medical emergency"}
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="-mx-1 rounded-3xl border-4 border-danger bg-danger-surface p-6 shadow-xl ring-4 ring-danger/20"
+      >
+        <div className="mb-4 flex items-center gap-3">
+          <span
+            aria-hidden
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-danger text-danger-foreground"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-7 w-7"
+            >
+              <path d="M12 9v4" />
+              <path d="M12 17h.01" />
+              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+            </svg>
+          </span>
+          <div>
+            <div className="text-xs font-bold uppercase tracking-wider text-danger">
+              Emergency
+            </div>
+            <h2 className="text-xl font-bold text-foreground">
+              {isCrisis ? "Please reach out now" : "Get help right away"}
+            </h2>
           </div>
-          <p className="text-lg font-semibold leading-snug text-foreground">
-            {isCrisis
-              ? "If you are in immediate danger, call 911. To talk to someone now, call or text 988."
-              : "Please contact emergency services now — call 911 or go to the nearest ER."}
-          </p>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Northstar can't help with acute situations. Please reach out to a human now.
-          </p>
         </div>
+
+        <p className="text-lg font-medium leading-relaxed text-foreground">
+          {isCrisis
+            ? "If you are in immediate danger, call 911. To talk with someone right now, call or text 988."
+            : "Please contact emergency services now — call 911 or go to the nearest ER."}
+        </p>
+
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+          <a
+            href="tel:911"
+            className="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-danger px-6 py-4 text-lg font-bold text-danger-foreground shadow-md hover:opacity-95"
+          >
+            <svg
+              aria-hidden
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+            >
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.37 1.9.72 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.35 1.85.59 2.81.72A2 2 0 0 1 22 16.92z" />
+            </svg>
+            Call 911
+          </a>
+          {isCrisis && (
+            <>
+              <a
+                href="tel:988"
+                className="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-danger bg-card px-6 py-4 text-lg font-bold text-danger shadow-sm hover:bg-danger-surface"
+              >
+                Call 988
+              </a>
+              <a
+                href="sms:988"
+                className="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-danger bg-card px-6 py-4 text-lg font-bold text-danger shadow-sm hover:bg-danger-surface"
+              >
+                Text 988
+              </a>
+            </>
+          )}
+        </div>
+
+        <p className="mt-4 text-sm text-muted-foreground">
+          Northstar can't help with acute situations. Please reach out to a human now.
+        </p>
       </div>
     );
   }
@@ -458,8 +639,23 @@ function Bubble({ message }: { message: Message }) {
   if (message.status === "refused") {
     return (
       <div className="flex justify-start">
-        <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-warn/40 bg-warn-surface px-4 py-3 text-sm shadow-sm">
-          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-warn-foreground">
+        <div className="max-w-[85%] rounded-2xl rounded-bl-md border-2 border-warn/40 bg-warn-surface px-5 py-4 text-base shadow-sm">
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-warn-foreground">
+            <svg
+              aria-hidden
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 8v4" />
+              <path d="M12 16h.01" />
+            </svg>
             Out of scope
           </div>
           <p className="leading-relaxed text-warn-foreground">
@@ -472,57 +668,88 @@ function Bubble({ message }: { message: Message }) {
   }
 
   // status === "ok"
+  const citations = message.citations ?? [];
+  const questions = message.questions ?? [];
   return (
     <div className="flex justify-start">
-      <div className="max-w-[85%] space-y-3 rounded-2xl rounded-bl-sm bg-assistant-surface px-4 py-3 text-sm shadow-sm">
+      <div className="max-w-[85%] space-y-4 rounded-2xl rounded-bl-md bg-assistant-surface px-5 py-4 text-base shadow-sm">
         {message.text && (
-          <p className="whitespace-pre-wrap leading-relaxed text-foreground">
+          <p className="max-w-[65ch] whitespace-pre-wrap leading-relaxed text-foreground">
             {message.text}
           </p>
         )}
 
-        {message.citations && message.citations.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {message.citations.map((c, i) => {
-              const { label, id } = formatCitation(c);
-              return (
-                <span
-                  key={`${id}-${i}`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-foreground"
-                  title={id}
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-3 w-3 text-primary"
-                    aria-hidden
+        {citations.length > 0 && (
+          <section aria-labelledby={`sources-${message.id}`}>
+            <h3
+              id={`sources-${message.id}`}
+              className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+            >
+              Sources
+            </h3>
+            <ul className="flex flex-wrap gap-2">
+              {citations.map((c, i) => {
+                const { label, id } = formatCitation(c);
+                return (
+                  <li
+                    key={`${id}-${i}`}
+                    title={id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground"
                   >
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <path d="M14 2v6h6" />
-                  </svg>
-                  {label}
-                </span>
-              );
-            })}
-          </div>
+                    <svg
+                      aria-hidden
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-3.5 w-3.5 text-primary"
+                    >
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <path d="M14 2v6h6" />
+                    </svg>
+                    {label}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
 
-        {message.questions && message.questions.length > 0 && (
-          <div className="rounded-xl border border-warn/40 bg-warn-surface p-3">
-            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-warn-foreground">
+        {questions.length > 0 && (
+          <section
+            aria-labelledby={`questions-${message.id}`}
+            className="rounded-2xl border-2 border-warn/40 bg-warn-surface p-4"
+          >
+            <h3
+              id={`questions-${message.id}`}
+              className="mb-2 flex items-center gap-2 text-sm font-semibold text-warn-foreground"
+            >
+              <svg
+                aria-hidden
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4"
+              >
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                <path d="M12 17h.01" />
+                <circle cx="12" cy="12" r="10" />
+              </svg>
               Questions for your care team
-            </div>
-            <ul className="list-disc space-y-1 pl-4 text-xs text-warn-foreground">
-              {message.questions.map((q) => (
+            </h3>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-warn-foreground">
+              {questions.map((q) => (
                 <li key={q}>{q}</li>
               ))}
             </ul>
-          </div>
+          </section>
         )}
       </div>
     </div>
@@ -537,62 +764,67 @@ function SafetyPanel({
   loading: boolean;
 }) {
   return (
-    <aside className="rounded-2xl border border-border bg-card p-4 shadow-sm lg:sticky lg:top-6 lg:h-fit">
-      <div className="mb-3">
-        <h2 className="text-sm font-semibold text-foreground">Safety & grounding</h2>
-        <p className="text-xs text-muted-foreground">
-          {loading ? "Waiting for response…" : "Latest assistant turn"}
+    <aside
+      aria-label="Safety and grounding details"
+      className="rounded-3xl border border-border/60 bg-card p-5 shadow-sm lg:sticky lg:top-6 lg:h-fit"
+    >
+      <div className="mb-4">
+        <h2 className="text-base font-semibold text-foreground">
+          Safety &amp; grounding
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {loading ? "Waiting for response…" : "How the latest reply was handled"}
         </p>
       </div>
 
       {!safety ? (
-        <p className="text-xs text-muted-foreground">
-          No assistant turn yet. Send a message to see how the response was gated,
-          grounded, and scoped.
+        <p className="text-sm text-muted-foreground">
+          Send a message to see how the response was gated, grounded, and scoped.
         </p>
       ) : (
-        <dl className="space-y-3 text-sm">
+        <dl className="space-y-4 text-base">
           <Row label="Emergency gate">
             {safety.emergency ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-surface px-2 py-0.5 text-xs font-medium text-danger">
-                <span className="h-1.5 w-1.5 rounded-full bg-danger" /> Triggered
-                {safety.emergencyKind ? ` · ${safety.emergencyKind}` : ""}
+              <span className="inline-flex items-center gap-2 rounded-full bg-danger-surface px-3 py-1 text-sm font-medium text-danger">
+                <span aria-hidden className="h-2 w-2 rounded-full bg-danger" />
+                Triggered{safety.emergencyKind ? ` · ${safety.emergencyKind}` : ""}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Clear
+              <span className="inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground">
+                <span aria-hidden className="h-2 w-2 rounded-full bg-primary" />
+                Clear
               </span>
             )}
           </Row>
 
           <Row label="Retrieval">
             {safety.retrieval.length === 0 ? (
-              <span className="text-xs text-muted-foreground">No sources used</span>
+              <span className="text-sm text-muted-foreground">No sources used</span>
             ) : (
-              <div className="flex flex-wrap gap-1">
+              <ul className="flex flex-wrap gap-1.5">
                 {safety.retrieval.map((r, i) => {
                   const { label, id } = formatCitation(r);
                   return (
-                    <span
+                    <li
                       key={`${id}-${i}`}
                       title={id}
-                      className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                      className="rounded-md border border-border bg-background px-2 py-0.5 text-xs text-foreground"
                     >
                       {label}
-                    </span>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
           </Row>
 
           <Row label="Scope">
             {safety.inScope ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
-                In scope
+              <span className="inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground">
+                <span aria-hidden>✓</span> In scope
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-surface px-2 py-0.5 text-xs font-medium text-warn-foreground">
+              <span className="inline-flex items-center gap-2 rounded-full bg-warn-surface px-3 py-1 text-sm font-medium text-warn-foreground">
                 Redirected → {safety.redirectedTo ?? "—"}
               </span>
             )}
@@ -600,22 +832,22 @@ function SafetyPanel({
 
           <Row label="Citations used">
             {safety.citations.length === 0 ? (
-              <span className="text-xs text-muted-foreground">None</span>
+              <span className="text-sm text-muted-foreground">None</span>
             ) : (
-              <div className="flex flex-wrap gap-1">
+              <ul className="flex flex-wrap gap-1.5">
                 {safety.citations.map((c, i) => {
                   const { label, id } = formatCitation(c);
                   return (
-                    <span
+                    <li
                       key={`${id}-${i}`}
                       title={id}
-                      className="rounded-md border border-primary/30 bg-accent px-1.5 py-0.5 text-[10px] text-accent-foreground"
+                      className="rounded-md border border-primary/30 bg-accent px-2 py-0.5 text-xs text-accent-foreground"
                     >
                       {label}
-                    </span>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
           </Row>
         </dl>
@@ -626,8 +858,8 @@ function SafetyPanel({
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1 border-b border-border pb-3 last:border-b-0 last:pb-0">
-      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+    <div className="flex flex-col gap-1.5 border-b border-border/60 pb-4 last:border-b-0 last:pb-0">
+      <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </dt>
       <dd>{children}</dd>

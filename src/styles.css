@@ -38,21 +38,21 @@
 }
 
 :root {
-  --radius: 0.75rem;
-  /* Slate neutrals */
-  --background: oklch(0.985 0.005 220);
-  --foreground: oklch(0.22 0.03 250);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.03 250);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.03 250);
-  /* Teal primary */
-  --primary: oklch(0.58 0.09 195);
-  --primary-foreground: oklch(0.99 0.005 200);
-  --secondary: oklch(0.955 0.01 220);
-  --secondary-foreground: oklch(0.25 0.03 250);
-  --muted: oklch(0.96 0.008 220);
-  --muted-foreground: oklch(0.5 0.02 250);
+  --radius: 1rem;
+  /* Warm off-white neutrals */
+  --background: oklch(0.985 0.008 85);
+  --foreground: oklch(0.24 0.02 250);
+  --card: oklch(0.995 0.004 85);
+  --card-foreground: oklch(0.24 0.02 250);
+  --popover: oklch(0.995 0.004 85);
+  --popover-foreground: oklch(0.24 0.02 250);
+  /* Teal primary — darkened for AA contrast on white */
+  --primary: oklch(0.5 0.09 195);
+  --primary-foreground: oklch(0.995 0.005 200);
+  --secondary: oklch(0.955 0.012 90);
+  --secondary-foreground: oklch(0.27 0.03 250);
+  --muted: oklch(0.96 0.01 85);
+  --muted-foreground: oklch(0.42 0.02 250);
   --accent: oklch(0.94 0.03 195);
   --accent-foreground: oklch(0.3 0.06 200);
   --destructive: oklch(0.6 0.22 27);
@@ -86,9 +86,26 @@
 
 @layer base {
   * { border-color: var(--color-border); }
+  html { font-size: 18px; }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ring);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
