@@ -122,6 +122,19 @@ function toArray<T>(x: T | T[] | null | undefined): T[] {
   return Array.isArray(x) ? x : x ? [x] : [];
 }
 
+// Split a delimited string into a trimmed, non-empty array. Passes arrays through.
+function splitToArray<T>(x: unknown, sep: string): T[] {
+  if (Array.isArray(x)) return x as T[];
+  if (typeof x === "string") {
+    return x
+      .split(sep)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0) as unknown as T[];
+  }
+  return toArray(x as T | T[] | null | undefined);
+}
+
+
 function formatCitation(c: Citation): { label: string; id: string } {
   if (typeof c === "string") {
     const pretty = c
