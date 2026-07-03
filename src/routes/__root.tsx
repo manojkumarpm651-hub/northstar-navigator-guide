@@ -83,6 +83,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "A prototype care navigation companion for after a new diagnosis. Synthetic data, not medical advice." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Northstar — Post-diagnosis navigation companion" },
+      { name: "twitter:description", content: "A prototype care navigation companion for after a new diagnosis. Synthetic data, not medical advice." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/418015bb-75cb-454f-bbcf-7e1eef3805eb/id-preview-475c0eef--5b644323-8f9a-43c6-be99-46f6e42be796.lovable.app-1783067047904.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/418015bb-75cb-454f-bbcf-7e1eef3805eb/id-preview-475c0eef--5b644323-8f9a-43c6-be99-46f6e42be796.lovable.app-1783067047904.png" },
     ],
     links: [
       {
