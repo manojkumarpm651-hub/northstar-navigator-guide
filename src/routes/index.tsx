@@ -23,8 +23,8 @@ export const Route = createFileRoute("/")({
   component: Northstar,
 });
 
-const WEBHOOK_URL = "https://hook.eu1.make.com/f5b9ff8lldd4atqqi5rhvukojug6h1o9";
-const WEBHOOK_AUTH = "ns_proto_9f3K7pQ2xVieR8mLzB4tW6nD";
+const WEBHOOK_URL = import.meta.env.VITE_WEBHOOK_URL as string;
+const WEBHOOK_AUTH = import.meta.env.VITE_AUTH_TOKEN as string;
 const ORG_ID = "demo-hospital";
 
 type ScenarioId = "t2d" | "breast" | "ra";
